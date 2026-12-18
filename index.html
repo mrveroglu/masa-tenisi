@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Masa Tenisi 3D</title>
+<style>
+  html,body{margin:0;height:100%;background:#14171e;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff;touch-action:none;user-select:none}
+  canvas{display:block;cursor:none}
+  .overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:rgba(10,12,18,.78);backdrop-filter:blur(4px);text-align:center;padding:20px;box-sizing:border-box;cursor:default;z-index:10}
+  .hidden{display:none!important}
+  h1{margin:0;font-size:clamp(28px,6vw,48px)}
+  h2{margin:0;font-size:clamp(24px,5vw,38px)}
+  p{margin:0;opacity:.85;line-height:1.5;font-size:15px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+  button{font:inherit;font-size:16px;padding:10px 20px;border-radius:10px;border:2px solid #3b4252;background:#1b2030;color:#fff;cursor:pointer;transition:.15s}
+  button:hover{border-color:#6b7a99}
+  button.active{background:#e0473f;border-color:#e0473f}
+  button.primary{background:#2f7de1;border-color:#2f7de1;font-weight:600;padding:12px 34px}
+  .help{font-size:13px;opacity:.7;max-width:380px}
+  kbd{background:#2a3040;border-radius:4px;padding:1px 6px;font-size:12px}
+  #hud{position:fixed;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;background:rgba(0,0,0,.45);padding:8px 18px;border-radius:12px;font-size:15px;pointer-events:none}
+  #hud b{font-size:28px;min-width:28px;text-align:center;display:inline-block}
+  #hud .lbl{opacity:.7;font-weight:600}
+  .dot{width:9px;height:9px;border-radius:50%;background:#ffb15c;display:inline-block;visibility:hidden}
+  #info{position:fixed;top:72px;left:50%;transform:translateX(-50%);font-size:12px;opacity:.6;pointer-events:none;letter-spacing:.5px}
+  #msg{position:fixed;top:38%;left:50%;transform:translate(-50%,-50%);font-size:clamp(26px,5vw,44px);font-weight:800;text-shadow:0 3px 12px rgba(0,0,0,.7);pointer-events:none;opacity:0;white-space:nowrap}
+  .set{display:flex;align-items:center;gap:12px}
+  .set>span{width:60px;text-align:right;opacity:.7;font-size:14px}
+  .seg{display:flex;gap:6px;flex-wrap:wrap}
+  .seg button{padding:8px 14px;font-size:14px}
+  .seg button.sw{width:36px;height:36px;padding:0;border-radius:50%;background:var(--c);border:3px solid transparent}
+  .seg button.sw.active{border-color:#fff;background:var(--c)}
+  #stats{display:grid;grid-template-columns:auto auto;gap:6px 24px;background:rgba(255,255,255,.06);padding:14px 22px;border-radius:12px;font-size:15px;text-align:left}
+  #stats span:nth-child(even){text-align:right;font-weight:700}
+  #record{font-size:13px;opacity:.65}
+  #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:16px;opacity:.7}
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="loading">Yükleniyor… (ilk açılışta internet bağlantısı gerekir)</div>
+
+<div id="hud" class="hidden">
+  <span class="lbl">SEN</span><span class="dot" id="dP"></span><b id="sP">0</b>
+  <span style="opacity:.5">–</span>
+  <b id="sA">0</b><span class="dot" id="dA"></span><span class="lbl">PC</span>
+</div>
+<div id="info"></div>
+<div id="msg"></div>
+
+<div id="menu" class="overlay hidden">
+  <h1>🏓 Masa Tenisi 3D</h1>
+  <p>Bilgisayara karşı</p>
+  <div class="set"><span>Zorluk</span><div class="seg" data-k="diff">
+    <button data-v="kolay">Kolay</button><button data-v="orta">Orta</button><button data-v="zor">Zor</button></div></div>
+  <div class="set"><span>Maç</span><div class="seg" data-k="len">
+    <button data-v="5">5 sayı</button><button data-v="11">11 sayı</button><button data-v="21">21 sayı</button></div></div>
+  <div class="set"><span>Kamera</span><div class="seg" data-k="cam">
+    <button data-v="yuksek">Yüksek</button><button data-v="orta">Orta</button><button data-v="alcak">Alçak</button></div></div>
+  <div class="set"><span>Raket</span><div class="seg" data-k="paddle">
+    <button class="sw" data-v="kirmizi" style="--c:#d93a32" title="Kırmızı"></button>
+    <button class="sw" data-v="mavi" style="--c:#2f6fe0" title="Mavi"></button>
+    <button class="sw" data-v="yesil" style="--c:#2fae5a" title="Yeşil"></button>
+    <button class="sw" data-v="mor" style="--c:#8a45d6" title="Mor"></button></div></div>
+  <div class="set"><span>Masa</span><div class="seg" data-k="table">
+    <button class="sw" data-v="mavi" style="--c:#1d5aa3" title="Mavi"></button>
+    <button class="sw" data-v="yesil" style="--c:#1f7a4a" title="Yeşil"></button>
+    <button class="sw" data-v="siyah" style="--c:#2a2c33" title="Siyah"></button></div></div>
+  <button class="primary" id="startBtn">Başla</button>
+  <div class="help">
+    Raketi <b>fare</b> (veya parmak) ile yönet. Servis için <b>tıkla</b>.<br>
+    Raketin kenarıyla vurursan açı verirsin, yana savurursan falso,
+    ileri doğru hızlı savurursan sert vuruş — fazlası dışarı gider.<br>
+    <kbd>P</kbd> duraklat · <kbd>M</kbd> ses
+  </div>
+</div>
+
+<div id="over" class="overlay hidden">
+  <h2 id="overTitle"></h2>
+  <p id="overScore" style="font-size:22px"></p>
+  <div id="stats"></div>
+  <div id="record"></div>
+  <div class="row">
+    <button class="primary" id="againBtn">Tekrar Oyna</button>
+    <button id="menuBtn">Ayarlar</button>
+  </div>
+</div>
+
+<div id="pause" class="overlay hidden">
+  <h2>Duraklatıldı</h2>
+  <p>Devam etmek için <kbd>P</kbd> tuşuna bas veya tıkla</p>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ================= Oyun sabitleri (oyun birimleri) =================
+const W = 600, H = 900;
+const T = { l: 100, r: 500, t: 150, b: 750 };
+const NET = 450, HALF = 300;
+const G = 560, BR = 8, PBASE = 510;
+let WIN = 11;
+
+// Oyun birimi -> metre
+const S = 2.74 / 600;
+const TABLE_H = 0.76;
+const FLOOR = -TABLE_H / S;   // zemin (oyun birimi, masa yüzeyine göre)
+const BALL_R = 0.022;
+
+const DIFF = {
+  kolay: { name: 'KOLAY', ai: 360, react: .28, err: 40, shot: 420, margin: 110, fault: .10 },
+  orta:  { name: 'ORTA',  ai: 540, react: .17, err: 24, shot: 500, margin: 70,  fault: .06 },
+  zor:   { name: 'ZOR',   ai: 790, react: .10, err: 11, shot: 590, margin: 35,  fault: .03 }
+};
+let diffKey = 'orta', D = DIFF[diffKey];
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const other = s => s === 'player' ? 'ai' : 'player';
+const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+const toX = x => (x - W / 2) * S;
+const toZ = y => (y - NET) * S;
+
+// ================= Three.js sahne =================
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x14171e);
+scene.fog = new THREE.Fog(0x14171e, 6, 16);
+
+const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 50);
+const CAMS = {
+  yuksek: { pos: [0, 2.75, 2.85], look: [0, 0.45, -0.3] },
+  orta:   { pos: [0, 2.2, 3.25],  look: [0, 0.5, -0.35] },
+  alcak:  { pos: [0, 1.85, 3.35], look: [0, 0.55, -0.35] }
+};
+function setCam(k) {
+  const c = CAMS[k] || CAMS.yuksek;
+  camera.position.set(...c.pos); camera.lookAt(...c.look);
+}
+setCam('yuksek');
+
+function resize() {
+  const w = innerWidth, h = innerHeight, a = w / h;
+  renderer.setSize(w, h);
+  camera.aspect = a;
+  camera.fov = a < 1 ? clamp(55 / a * 0.72, 55, 95) : 55;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+// Işıklar
+scene.add(new THREE.HemisphereLight(0xdde6ff, 0x2a2e38, 0.75));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(0.6, 5, 1.2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 10 });
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+const spot = new THREE.PointLight(0xffe2c0, 0.6, 8);
+spot.position.set(0, 2.6, 0);
+scene.add(spot);
+
+// Zemin
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x2b303b, roughness: .9 }));
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// Masa
+const TW = (T.r - T.l) * S, TL = (T.b - T.t) * S;
+function tableTexture(tc) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 768;
+  const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 768);
+  gr.addColorStop(0, tc[0]); gr.addColorStop(1, tc[1]);
+  g.fillStyle = gr; g.fillRect(0, 0, 512, 768);
+  g.strokeStyle = '#f4f6fa'; g.lineWidth = 12; g.strokeRect(6, 6, 500, 756);
+  g.lineWidth = 4; g.beginPath(); g.moveTo(256, 6); g.lineTo(256, 762); g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+const sideMat = new THREE.MeshStandardMaterial({ color: 0x123a6b, roughness: .6 });
+const TABLE_COLORS = { mavi: ['#1d5aa3', '#18508f', 0x123a6b], yesil: ['#1f7a4a', '#18683d', 0x124d2e], siyah: ['#2a2c33', '#1f2127', 0x15161a] };
+const PADDLE_COLORS = { kirmizi: 0xd93a32, mavi: 0x2f6fe0, yesil: 0x2fae5a, mor: 0x8a45d6 };
+const topMat = new THREE.MeshStandardMaterial({ map: tableTexture(TABLE_COLORS.mavi), roughness: .45 });
+const table = new THREE.Mesh(new THREE.BoxGeometry(TW, 0.04, TL), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+table.position.set(0, TABLE_H - 0.02, 0);
+table.castShadow = true; table.receiveShadow = true;
+scene.add(table);
+const legMat = new THREE.MeshStandardMaterial({ color: 0x22252c, metalness: .4, roughness: .5 });
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+  const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, TABLE_H - 0.04, 0.05), legMat);
+  leg.position.set(sx * (TW / 2 - 0.12), (TABLE_H - 0.04) / 2, sz * (TL / 2 - 0.2));
+  leg.castShadow = true; scene.add(leg);
+}
+
+// File
+function netTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 64;
+  const g = c.getContext('2d');
+  g.strokeStyle = 'rgba(20,22,28,.85)'; g.lineWidth = 1.5;
+  for (let x = 0; x <= 512; x += 8) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 64); g.stroke(); }
+  for (let y = 0; y <= 64; y += 8) { g.beginPath(); g.moveTo(0, y); g.lineTo(512, y); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const NET_H = 0.14, NET_W = TW + 0.3;
+const net = new THREE.Mesh(new THREE.PlaneGeometry(NET_W, NET_H),
+  new THREE.MeshStandardMaterial({ map: netTexture(), transparent: true, side: THREE.DoubleSide, alphaTest: .05 }));
+net.position.set(0, TABLE_H + NET_H / 2, 0);
+net.castShadow = true;
+scene.add(net);
+const band = new THREE.Mesh(new THREE.BoxGeometry(NET_W, 0.015, 0.006), new THREE.MeshStandardMaterial({ color: 0xf4f6fa }));
+band.position.set(0, TABLE_H + NET_H, 0); scene.add(band);
+for (const sx of [-1, 1]) {
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.025, NET_H + 0.03, 0.025), legMat);
+  post.position.set(sx * NET_W / 2, TABLE_H + NET_H / 2, 0); post.castShadow = true; scene.add(post);
+}
+
+// Raketler
+function makePaddle(color, see) {
+  const g = new THREE.Group();
+  const r = 0.16;
+  const rubber = new THREE.MeshStandardMaterial({ color, roughness: .7, transparent: !!see, opacity: see ? .5 : 1, depthWrite: !see });
+  const wood = new THREE.MeshStandardMaterial({ color: 0xc99760, roughness: .6 });
+  const blade = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.014, 48), rubber);
+  blade.rotation.x = Math.PI / 2;
+  const edge = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.006, r + 0.006, 0.008, 48), wood);
+  edge.rotation.x = Math.PI / 2;
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.12, 0.026), wood);
+  handle.position.y = -r - 0.055;
+  for (const m of [blade, edge, handle]) { m.castShadow = true; g.add(m); }
+  g.scale.set(1.2, 1, 1);
+  g.userData.rubber = rubber;
+  scene.add(g);
+  return g;
+}
+const pMesh = makePaddle(0xd93a32, true);
+const aMesh = makePaddle(0x1e2129);
+
+// Top + iz
+const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 24, 16),
+  new THREE.MeshStandardMaterial({ color: 0xfff1de, emissive: 0x3a1e00, roughness: .35 }));
+ballMesh.castShadow = true;
+scene.add(ballMesh);
+const trailMeshes = [];
+for (let i = 0; i < 10; i++) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 10, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffb15c, transparent: true, opacity: 0, depthWrite: false }));
+  scene.add(m); trailMeshes.push(m);
+}
+
+// ================= Ses =================
+let ac = null, muted = false;
+function beep(f, d = .06, type = 'sine', v = .25) {
+  if (!ac || muted) return;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(v, ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + d);
+  o.connect(g).connect(ac.destination);
+  o.start(); o.stop(ac.currentTime + d);
+}
+const sHit = () => { beep(620, .05, 'square', .12); beep(1240, .03, 'sine', .08); };
+const sBounce = () => beep(380, .05, 'sine', .22);
+const sFloor = () => beep(180, .07, 'sine', .15);
+
+// ================= Oyun durumu =================
+const P = { x: W / 2, y: 810, px: W / 2, py: 810, vx: 0, vy: 0, hw: 46, rot: 0, h: TABLE_H + .15 };
+const A = { x: W / 2, y: 95, hw: 42, tx: W / 2, react: 0, h: TABLE_H + .15 };
+const B = { x: W / 2, y: 780, z: 26, vx: 0, vy: 0, vz: 0, spin: 0, last: null, bounces: 0, trail: [] };
+const mouse = { x: W / 2, y: 810, touch: false, ndc: new THREE.Vector2(0, -0.7) };
+
+let state = 'menu', paused = false;
+let score = { player: 0, ai: 0 };
+let server = 'player', firstServer = 'player';
+let rally = 0, serveT = 0, pointT = 0, msgT = 0;
+
+// ================= Girdi =================
+const ray = new THREE.Raycaster();
+const paddlePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(TABLE_H + 0.12));
+const hitPt = new THREE.Vector3();
+function setPtr(e) {
+  mouse.ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  mouse.touch = e.pointerType === 'touch';
+}
+function updateMouseWorld() {
+  ray.setFromCamera(mouse.ndc, camera);
+  if (ray.ray.intersectPlane(paddlePlane, hitPt)) {
+    mouse.x = hitPt.x / S + W / 2;
+    mouse.y = hitPt.z / S + NET;
+  }
+}
+addEventListener('pointermove', setPtr);
+renderer.domElement.addEventListener('pointerdown', e => {
+  setPtr(e);
+  if (paused) return;
+  if (state === 'serve' && server === 'player') playerHit(true);
+});
+document.getElementById('pause').addEventListener('pointerdown', () => togglePause(false));
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'p' || k === 'escape') togglePause();
+  if (k === 'm') { muted = !muted; updateInfo(); }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) togglePause(true); });
+
+function togglePause(force) {
+  if (!['serve', 'play', 'point'].includes(state)) return;
+  paused = force === undefined ? !paused : force;
+  document.getElementById('pause').classList.toggle('hidden', !paused);
+}
+
+// ================= Menü / HUD =================
+const $ = id => document.getElementById(id);
+// ---- Ayarlar (tarayıcıda saklanır) ----
+const settings = { diff: 'orta', len: '11', cam: 'yuksek', paddle: 'kirmizi', table: 'mavi' };
+try { Object.assign(settings, JSON.parse(localStorage.getItem('mt3d-settings') || '{}')); } catch (e) {}
+function applySettings() {
+  if (!DIFF[settings.diff]) settings.diff = 'orta';
+  if (!['5', '11', '21'].includes(String(settings.len))) settings.len = '11';
+  if (!PADDLE_COLORS[settings.paddle]) settings.paddle = 'kirmizi';
+  if (!TABLE_COLORS[settings.table]) settings.table = 'mavi';
+  if (!CAMS[settings.cam]) settings.cam = 'yuksek';
+  setCam(settings.cam);
+  diffKey = settings.diff; D = DIFF[diffKey];
+  WIN = +settings.len;
+  pMesh.userData.rubber.color.setHex(PADDLE_COLORS[settings.paddle]);
+  const tc = TABLE_COLORS[settings.table];
+  if (topMat.map) topMat.map.dispose();
+  topMat.map = tableTexture(tc); topMat.needsUpdate = true;
+  sideMat.color.setHex(tc[2]);
+  try { localStorage.setItem('mt3d-settings', JSON.stringify(settings)); } catch (e) {}
+  document.querySelectorAll('.seg').forEach(seg => seg.querySelectorAll('button').forEach(b =>
+    b.classList.toggle('active', b.dataset.v === String(settings[seg.dataset.k]))));
+}
+document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
+  settings[b.parentElement.dataset.k] = b.dataset.v; applySettings();
+}));
+applySettings();
+
+// ---- İstatistik ----
+let stats;
+function resetStats() { stats = { time: 0, longest: 0, pHits: 0, pValid: 0, pWin: 0, aErr: 0, pErr: 0, pMiss: 0 }; }
+resetStats();
+let record = {};
+try { record = JSON.parse(localStorage.getItem('mt3d-record') || '{}'); } catch (e) {}
+function showStats(won) {
+  const key = diffKey + '-' + WIN;
+  const r = record[key] || { played: 0, won: 0, best: 0 };
+  r.played++; if (won) r.won++; r.best = Math.max(r.best, stats.longest);
+  record[key] = r;
+  try { localStorage.setItem('mt3d-record', JSON.stringify(record)); } catch (e) {}
+  const t = Math.round(stats.time), mm = Math.floor(t / 60), ss = String(t % 60).padStart(2, '0');
+  const acc = stats.pHits ? Math.round(stats.pValid / stats.pHits * 100) : 0;
+  const rows = [
+    ['Maç süresi', `${mm}:${ss}`],
+    ['En uzun ralli', stats.longest],
+    ['Vuruş isabeti', `%${acc} (${stats.pValid}/${stats.pHits})`],
+    ['PC\'nin karşılayamadığı vuruşun', stats.pWin],
+    ['PC\'nin hatası (dışarı/file)', stats.aErr],
+    ['Senin hatan (dışarı/file)', stats.pErr],
+    ['Kaçırdığın top', stats.pMiss]
+  ];
+  $('stats').innerHTML = rows.map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('');
+  $('record').textContent = `${D.name} · ${WIN} sayı: ${r.won} galibiyet / ${r.played} maç · rekor ralli ${r.best}`;
+}
+$('startBtn').addEventListener('click', startGame);
+$('againBtn').addEventListener('click', startGame);
+$('menuBtn').addEventListener('click', () => {
+  $('over').classList.add('hidden'); $('menu').classList.remove('hidden');
+  $('hud').classList.add('hidden'); state = 'menu';
+});
+
+function updateHUD() {
+  $('sP').textContent = score.player; $('sA').textContent = score.ai;
+  $('dP').style.visibility = server === 'player' ? 'visible' : 'hidden';
+  $('dA').style.visibility = server === 'ai' ? 'visible' : 'hidden';
+  updateInfo();
+}
+function updateInfo() {
+  if (state === 'menu') { $('info').textContent = ''; return; }
+  $('info').textContent = D.name + (rally > 1 && state !== 'serve' ? ` · RALLİ ${rally}` : '') + (muted ? ' · 🔇' : '');
+}
+function showMsg(t, c) { const m = $('msg'); m.textContent = t; m.style.color = c; msgT = 1.3; }
+
+function startGame() {
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (ac && ac.state === 'suspended') ac.resume();
+  $('menu').classList.add('hidden'); $('over').classList.add('hidden'); $('hud').classList.remove('hidden');
+  score = { player: 0, ai: 0 };
+  resetStats();
+  firstServer = 'player'; paused = false;
+  nextServe();
+}
+
+function gameOver() {
+  state = 'over';
+  const won = score.player > score.ai;
+  $('overTitle').textContent = won ? '🏆 Kazandın!' : 'Kaybettin';
+  $('overScore').textContent = `Sen ${score.player} – ${score.ai} PC`;
+  showStats(won);
+  $('over').classList.remove('hidden');
+  beep(won ? 660 : 200, .4, 'triangle', .2);
+}
+
+// ================= Oyun akışı =================
+function point(winner, text, kind) {
+  if (state !== 'play') return;
+  score[winner]++;
+  if (kind) stats[kind]++;
+  stats.longest = Math.max(stats.longest, rally);
+  state = 'point'; pointT = 1.2;
+  showMsg(text, winner === 'player' ? '#7dffb3' : '#ff8a8a');
+  beep(winner === 'player' ? 880 : 220, .18, 'triangle', .2);
+  updateHUD();
+}
+
+function nextServe() {
+  const s = score.player, a = score.ai;
+  if ((s >= WIN || a >= WIN) && Math.abs(s - a) >= 2) { gameOver(); return; }
+  const total = s + a;
+  const idx = (s >= WIN - 1 && a >= WIN - 1) ? total % 2 : Math.floor(total / 2) % 2;
+  server = idx === 0 ? firstServer : other(firstServer);
+  state = 'serve'; serveT = 1.0; rally = 0; B.trail = [];
+  B.vx = B.vy = B.vz = B.spin = 0; B.bounces = 0; B.last = null;
+  if (server === 'ai') A.tx = W / 2 + (Math.random() - .5) * 140;
+  holdBall();
+  if (server === 'player') showMsg('Servis sende — tıkla', '#ffffff');
+  updateHUD();
+}
+
+function holdBall() {
+  if (server === 'player') { B.x = P.x; B.y = P.y - 18; }
+  else { B.x = A.x; B.y = A.y + 18; }
+  B.z = 26;
+}
+
+function launch(side, vx, depth, sp) {
+  const dir = side === 'player' ? -1 : 1;
+  const ty = NET + dir * depth * HALF;
+  const t = Math.abs(ty - B.y) / sp;
+  B.vy = dir * sp; B.vx = vx;
+  B.z = Math.max(B.z, 22);
+  B.vz = (G * t * t / 2 - B.z) / t;
+  B.last = side; B.bounces = 0;
+  rally++; state = 'play';
+  sHit(); updateInfo();
+}
+
+function playerHit(isServe) {
+  const off = clamp((B.x - P.x) / P.hw, -1, 1);
+  const fwd = Math.max(0, -P.vy);
+  const rf = 1 + Math.min(rally, 20) * .02;
+  let sp = PBASE * rf * (1 + Math.min(fwd / 2400, .5));
+  let depth = .55 + fwd / 3500;
+  if (isServe) { sp *= .85; depth = Math.min(depth, .85); }
+  const vx = off * sp * .55 + P.vx * .12;
+  B.spin = clamp(P.vx * .25, -320, 320);
+  stats.pHits++;
+  launch('player', vx, depth, sp);
+  A.react = D.react;
+  A.tx = predictX(A.y) + gauss() * D.err * 1.6;
+}
+
+function aiHit(isServe) {
+  const rf = 1 + Math.min(rally, 20) * .02;
+  let sp = D.shot * rf * (.9 + Math.random() * .2);
+  if (isServe) sp *= .85;
+  let depth = .6 + Math.random() * .3;
+  const L = T.l + D.margin, R = T.r - D.margin, M = (L + R) / 2;
+  let tx = Math.random() < .5
+    ? (P.x < W / 2 ? lerp(M, R, Math.random()) : lerp(L, M, Math.random()))
+    : lerp(L, R, Math.random());
+  if (!isServe && Math.random() < D.fault) {
+    if (Math.random() < .5) tx = Math.random() < .5 ? T.l - 20 - Math.random() * 40 : T.r + 20 + Math.random() * 40;
+    else depth = 1.08 + Math.random() * .12;
+  }
+  const t = Math.abs(NET + depth * HALF - B.y) / sp;
+  B.spin = 0;
+  launch('ai', (tx - B.x) / t, depth, sp);
+}
+
+function predictX(targetY) {
+  let x = B.x, y = B.y, vx = B.vx, vy = B.vy, spin = B.spin;
+  const dt = 1 / 240;
+  for (let i = 0; i < 2000 && y > targetY; i++) {
+    vx += spin * dt; spin *= Math.pow(.4, dt);
+    x += vx * dt; y += vy * dt;
+  }
+  return x;
+}
+
+const overTable = () => B.x >= T.l && B.x <= T.r && B.y >= T.t && B.y <= T.b;
+
+function onTableBounce() {
+  sBounce();
+  const side = B.y < NET ? 'ai' : 'player';
+  if (B.bounces === 0) {
+    if (side === B.last) point(other(B.last), 'Fileye takıldı!', B.last === 'player' ? 'pErr' : 'aErr');
+    else if (B.last === 'player') stats.pValid++;
+  } else {
+    point(B.last, B.last === 'player' ? 'Sayı! (çift sekme)' : 'Çift sekme!', B.last === 'player' ? 'pWin' : 'pMiss');
+  }
+  B.bounces++;
+}
+
+function onFloorBounce() {
+  sFloor();
+  if (B.bounces === 0) point(other(B.last), B.last === 'player' ? 'Dışarı!' : 'PC dışarı attı!', B.last === 'player' ? 'pErr' : 'aErr');
+  else point(B.last, B.last === 'player' ? 'Sayı!' : 'Kaçırdın!', B.last === 'player' ? 'pWin' : 'pMiss');
+  B.bounces++;
+}
+
+function stepBall(dt) {
+  B.vx += B.spin * dt; B.spin *= Math.pow(.4, dt);
+  B.x += B.vx * dt; B.y += B.vy * dt;
+  B.vz -= G * dt; B.z += B.vz * dt;
+  const onTop = overTable() && B.z > -6;
+  const ground = onTop ? 0 : FLOOR;
+  if (B.z <= ground && B.vz < 0) {
+    B.z = ground;
+    if (onTop) { onTableBounce(); B.vz = -B.vz * .62; }
+    else { onFloorBounce(); B.vz = -B.vz * .5; B.vx *= .8; B.vy *= .8; }
+  }
+}
+
+// ================= Güncelleme =================
+function update(dt) {
+  if (state !== 'over') stats.time += dt;
+  updateMouseWorld();
+  P.px = P.x; P.py = P.y;
+  P.x = clamp(mouse.x, 30, W - 30);
+  P.y = clamp(mouse.y - (mouse.touch ? 50 : 0), T.b + 8, H - 25);
+  P.vx = P.vx * .5 + ((P.x - P.px) / dt) * .5;
+  P.vy = P.vy * .5 + ((P.y - P.py) / dt) * .5;
+  P.rot = lerp(P.rot, clamp(P.vx / 3000, -.45, .45), .3);
+
+  // PC raketi
+  if (state === 'play' && B.last === 'player') {
+    if (A.react > 0) A.react -= dt;
+  } else if (!(state === 'serve' && server === 'ai')) {
+    A.tx = lerp(W / 2, P.x, .25);
+  }
+  if (A.react <= 0 || state !== 'play') {
+    const d = A.tx - A.x, mx = D.ai * dt;
+    A.x += clamp(d * 10 * dt, -mx, mx) || 0;
+    if (Math.abs(d) < mx) A.x += clamp(d, -mx, mx) * .5;
+    A.x = clamp(A.x, 30, W - 30);
+  }
+
+  if (state === 'serve') {
+    holdBall();
+    if (server === 'ai') { serveT -= dt; if (serveT <= 0) aiHit(true); }
+    return;
+  }
+  if (state !== 'play' && state !== 'point') return;
+
+  const byPrev = B.y;
+  for (let i = 0; i < 3; i++) stepBall(dt / 3);
+
+  B.trail.push({ x: B.x, y: B.y, z: B.z });
+  if (B.trail.length > trailMeshes.length) B.trail.shift();
+
+  if (state === 'play') {
+    const rp = byPrev - P.py, rn = B.y - P.y;
+    if (B.last === 'ai' && B.bounces >= 1 && B.vy > 0 && rp <= 8 && rn >= -14 && rn < 40 &&
+        Math.abs(B.x - P.x) < P.hw + BR && B.z > -60 && B.z < 260) {
+      B.y = P.y - 15; playerHit(false);
+    }
+    const ap = byPrev - A.y, an = B.y - A.y;
+    if (state === 'play' && B.last === 'player' && B.bounces >= 1 && B.vy < 0 && ap >= -8 && an <= 14 && an > -40 &&
+        Math.abs(B.x - A.x) < A.hw + BR && B.z > -60 && B.z < 260) {
+      B.y = A.y + 15; aiHit(false);
+    }
+    if (state === 'play' && (B.y > H + 120 || B.y < -120 || B.x < -150 || B.x > W + 150)) {
+      if (B.bounces >= 1) point(B.last, B.last === 'player' ? 'Sayı!' : 'Kaçırdın!', B.last === 'player' ? 'pWin' : 'pMiss');
+      else point(other(B.last), B.last === 'player' ? 'Dışarı!' : 'PC dışarı attı!', B.last === 'player' ? 'pErr' : 'aErr');
+    }
+  } else {
+    pointT -= dt;
+    if (pointT <= 0) nextServe();
+  }
+}
+
+// ================= Çizim =================
+function render(dt) {
+  // PC raketinin yüksekliği gelen topa göre ayarlanır
+  // Oyuncu raketi sabit yükseklikte; yalnızca fareyle hareket eder
+  const pTarget = TABLE_H + 0.15;
+  const aTarget = (state === 'play' && B.last === 'player') ? TABLE_H + clamp(B.z, 0, 220) * S + 0.02 : TABLE_H + 0.15;
+  P.h = lerp(P.h, clamp(pTarget, TABLE_H + .08, TABLE_H + .4), Math.min(1, dt * 10));
+  A.h = lerp(A.h, clamp(aTarget, TABLE_H + .08, TABLE_H + .9), Math.min(1, dt * 8));
+
+  pMesh.position.set(toX(P.x), P.h, toZ(P.y));
+  pMesh.rotation.set(-0.25, 0, -P.rot);
+  aMesh.position.set(toX(A.x), A.h, toZ(A.y));
+  aMesh.rotation.set(0.25, 0, 0);
+
+  const showBall = state !== 'menu' && state !== 'over';
+  ballMesh.visible = showBall;
+  ballMesh.position.set(toX(B.x), TABLE_H + B.z * S + BALL_R, toZ(B.y));
+
+  for (let i = 0; i < trailMeshes.length; i++) {
+    const m = trailMeshes[i], p = B.trail[i];
+    if (!p || !showBall || state === 'serve') { m.material.opacity = 0; continue; }
+    const a = (i + 1) / B.trail.length;
+    m.position.set(toX(p.x), TABLE_H + p.z * S + BALL_R, toZ(p.y));
+    m.scale.setScalar(a * .9);
+    m.material.opacity = a * .22;
+  }
+
+  if (msgT > 0) msgT -= dt;
+  $('msg').style.opacity = clamp(msgT / .4, 0, 1);
+
+  renderer.render(scene, camera);
+}
+
+// ================= Döngü =================
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min((now - last) / 1000, 1 / 30); last = now;
+  if (!paused && state !== 'menu' && state !== 'over' && dt > 0) update(dt);
+  else if (state === 'menu') { updateMouseWorld(); P.x = clamp(mouse.x, 30, W - 30); P.y = clamp(mouse.y, T.b + 8, H - 25); }
+  render(dt);
+  requestAnimationFrame(loop);
+}
+$('loading').remove();
+$('menu').classList.remove('hidden');
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
